@@ -69,6 +69,62 @@ namespace ApiTCC.Migrations
                     b.ToTable("TB_AVALIACOES", (string)null);
                 });
 
+            modelBuilder.Entity("ApiTCC.Models.CartaoUsuario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Bandeira")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("CpfUsuario")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("nchar(11)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("DataCriacao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETDATE()");
+
+                    b.Property<string>("NomeTitular")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("UltimosDigitos")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("nchar(4)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Validade")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("nchar(5)")
+                        .IsFixedLength();
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CpfUsuario");
+
+                    b.ToTable("TB_CARTOES_USUARIO", (string)null);
+                });
+
             modelBuilder.Entity("ApiTCC.Models.CodigoRecuperacao", b =>
                 {
                     b.Property<int>("Id")
@@ -472,6 +528,17 @@ namespace ApiTCC.Migrations
                     b.Navigation("Pet");
 
                     b.Navigation("PetwalkerPerfil");
+                });
+
+            modelBuilder.Entity("ApiTCC.Models.CartaoUsuario", b =>
+                {
+                    b.HasOne("ApiTCC.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("CpfUsuario")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("ApiTCC.Models.LocalizacaoPasseio", b =>

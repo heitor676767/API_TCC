@@ -21,6 +21,8 @@ namespace ApiTCC.Data
         public DbSet<CodigoRecuperacao> TB_CODIGOS_RECUPERACAO { get; set; }
         public DbSet<SessaoUsuario> TB_SESSOES_USUARIO { get; set; }
 
+        public DbSet<CartaoUsuario> TB_CARTOES_USUARIO { get; set; }
+
         public DataContext(DbContextOptions<DataContext> options) : base(options)
         {
 
@@ -450,6 +452,57 @@ namespace ApiTCC.Data
                     .IsRequired();
 
                 entity.HasIndex(e => new { e.CpfUsuario, e.DataRevogacao });
+
+                entity.HasOne(e => e.Usuario)
+                    .WithMany()
+                    .HasForeignKey(e => e.CpfUsuario)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            #endregion
+
+            #region TB_CARTOES_USUARIO
+
+            modelBuilder.Entity<CartaoUsuario>(entity =>
+            {
+                entity.ToTable("TB_CARTOES_USUARIO");
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.CpfUsuario)
+                    .HasMaxLength(11)
+                    .IsFixedLength()
+                    .IsRequired();
+
+                entity.Property(e => e.Bandeira)
+                    .HasMaxLength(30)
+                    .IsRequired();
+
+                entity.Property(e => e.Tipo)
+                    .HasMaxLength(20)
+                    .IsRequired();
+
+                entity.Property(e => e.UltimosDigitos)
+                    .HasMaxLength(4)
+                    .IsFixedLength()
+                    .IsRequired();
+
+                entity.Property(e => e.NomeTitular)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.Property(e => e.Validade)
+                    .HasMaxLength(5)
+                    .IsFixedLength()
+                    .IsRequired();
+
+                entity.Property(e => e.DataCriacao)
+                    .HasDefaultValueSql("GETDATE()")
+                    .IsRequired();
+
+                entity.Property(e => e.Ativo)
+                    .HasDefaultValue(true)
+                    .IsRequired();
 
                 entity.HasOne(e => e.Usuario)
                     .WithMany()
