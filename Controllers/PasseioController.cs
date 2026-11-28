@@ -207,10 +207,13 @@ namespace API_TCC.Controllers
         }
 
         // PUT /Passeio/{id}/Finalizar
-        // Ao finalizar, já cria a Transacao pendente de pagamento referente ao passeio.
         [Authorize(Roles = "Petwalker")]
         [HttpPut("{id}/Finalizar")]
-        public async Task<IActionResult> Finalizar(int id, [FromQuery] decimal valor)
+        public async Task<IActionResult> Finalizar(
+            int id,
+            [FromQuery] decimal? valor = null,
+            [FromQuery] double distanciaKm = 0,
+            [FromQuery] string? metodoPagamento = null)
         {
             try
             {
@@ -220,19 +223,39 @@ namespace API_TCC.Controllers
                 if (passeio.StatusPass != StatusPasseio.EmAndamento)
                     return BadRequest($"Não é possível finalizar um passeio no status '{passeio.StatusPass}'.");
 
+                const decimal precoPorMinuto = 0.80m;
+                double duracaoContratada = Math.Max(1, passeio.Duracao);
+                double minimoMinutos = duracaoContratada / 3.0;
+
+                DateTime inicio = passeio.DataInicio ?? DateTime.Now;
+                double minutosDecorridos = Math.Max(0, (DateTime.Now - inicio).TotalMinutes);
+
+                // Teto: não remunera tempo além da duração contratada
+                double minutosCobraveis = Math.Min(minutosDecorridos, duracaoContratada);
+
+                bool cumpriuTempoMinimo = minutosCobraveis >= minimoMinutos;
+                bool cumpriuDistanciaMinima = distanciaKm >= 0.5;
+
+                decimal valorFinal = (cumpriuTempoMinimo && cumpriuDistanciaMinima)
+                    ? Math.Round((decimal)minutosCobraveis * precoPorMinuto, 2)
+                    : 0.00m;
+
+                if (valor.HasValue && valor.Value == 0m)
+                    valorFinal = 0.00m;
+
                 passeio.StatusPass = StatusPasseio.Finalizado;
 
                 await _context.TB_TRANSACOES.AddAsync(new Transacao
                 {
-                    MtdPgmt = "Nao definido",
+                    MtdPgmt = string.IsNullOrWhiteSpace(metodoPagamento) ? "Cartao" : metodoPagamento,
                     StatusPgmt = "Pendente",
-                    Valor = valor,
+                    Valor = valorFinal,
                     DataPgmt = DateOnly.FromDateTime(DateTime.Now),
                     IdPasseio = passeio.IdPasseio
                 });
 
                 await _context.SaveChangesAsync();
-                return Ok(passeio.StatusPass);
+                return Ok(new { status = passeio.StatusPass, valorCobrado = valorFinal });
             }
             catch (System.Exception ex)
             {
