@@ -92,5 +92,24 @@ namespace ApiTCC.Controllers
             }
         }
 
+        // GET /Transacao/SaldoPetwalker/{cpf}
+        [HttpGet("SaldoPetwalker/{cpf}")]
+        public async Task<IActionResult> GetSaldoPetwalker(string cpf)
+        {
+            try
+            {
+                decimal saldoTotal = await _context.TB_TRANSACOES
+                    .Include(t => t.Passeio)
+                    .Where(t => t.Passeio.CpfPetwalker == cpf && t.StatusPgmt == Pago)
+                    .SumAsync(t => (decimal?)t.Valor) ?? 0m;
+
+                return Ok(new { saldo = saldoTotal });
+            }
+            catch (System.Exception ex)
+            {
+                return BadRequest(ex.Message + " - " + ex.InnerException);
+            }
+        }
+
     }
 }

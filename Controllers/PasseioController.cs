@@ -201,7 +201,7 @@ namespace API_TCC.Controllers
                 return BadRequest($"Não é possível iniciar um passeio no status '{passeio.StatusPass}'.");
 
             passeio.StatusPass = StatusPasseio.EmAndamento;
-            passeio.DataInicio = DateTime.Now;
+            passeio.DataInicio = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return Ok(passeio.StatusPass);
         }
@@ -227,8 +227,14 @@ namespace API_TCC.Controllers
                 double duracaoContratada = Math.Max(1, passeio.Duracao);
                 double minimoMinutos = duracaoContratada / 3.0;
 
-                DateTime inicio = passeio.DataInicio ?? DateTime.Now;
-                double minutosDecorridos = Math.Max(0, (DateTime.Now - inicio).TotalMinutes);
+                DateTime agoraUtc = DateTime.UtcNow;
+                DateTime inicioUtc = passeio.DataInicio.HasValue
+                    ? (passeio.DataInicio.Value.Kind == DateTimeKind.Utc
+                        ? passeio.DataInicio.Value
+                        : passeio.DataInicio.Value.ToUniversalTime())
+                    : agoraUtc;
+
+                double minutosDecorridos = Math.Max(0, (agoraUtc - inicioUtc).TotalMinutes);
 
                 // Teto: não remunera tempo além da duração contratada
                 double minutosCobraveis = Math.Min(minutosDecorridos, duracaoContratada);
@@ -248,14 +254,14 @@ namespace API_TCC.Controllers
                 await _context.TB_TRANSACOES.AddAsync(new Transacao
                 {
                     MtdPgmt = string.IsNullOrWhiteSpace(metodoPagamento) ? "Cartao" : metodoPagamento,
-                    StatusPgmt = "Pendente",
+                    StatusPgmt = "Pago",
                     Valor = valorFinal,
                     DataPgmt = DateOnly.FromDateTime(DateTime.Now),
                     IdPasseio = passeio.IdPasseio
                 });
 
                 await _context.SaveChangesAsync();
-                return Ok(new { status = passeio.StatusPass, valorCobrado = valorFinal });
+                return Ok(passeio.StatusPass);
             }
             catch (System.Exception ex)
             {
