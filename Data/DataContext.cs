@@ -16,7 +16,7 @@ namespace ApiTCC.Data
         public DbSet<Passeio> TB_PASSEIOS { get; set; }
 
         public DbSet<Transacao> TB_TRANSACOES { get; set; }
-
+            
         public DbSet<LocalizacaoPasseio> TB_LOCALIZACAO_PASSEIO { get; set; }
         public DbSet<CodigoRecuperacao> TB_CODIGOS_RECUPERACAO { get; set; }
         public DbSet<SessaoUsuario> TB_SESSOES_USUARIO { get; set; }

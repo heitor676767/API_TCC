@@ -24,5 +24,7 @@ namespace ApiTCC.Models
             public ICollection<Avaliacao> Avaliacoes { get; set; } = new List<Avaliacao>();
 
             public ICollection<Passeio> Passeios { get; set; } = new List<Passeio>();
-        }
+
+            public decimal AvaliacaoMedia { get; set; } = 0;
+    }
 }

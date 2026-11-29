@@ -50,6 +50,20 @@ namespace ApiTCC.Controllers
                 await _context.TB_AVALIACOES.AddAsync(avaliacao);
                 await _context.SaveChangesAsync();
 
+                // Recalcula a média de notas do Petwalker
+                double novaMedia = await _context.TB_AVALIACOES
+                    .Where(a => a.CpfPetwalker == passeio.CpfPetwalker)
+                    .AverageAsync(a => (double)a.Nota);
+
+                var perfilWalker = await _context.TB_PETWALKER_PERFIL // ajuste para o nome do seu DbSet
+                    .FirstOrDefaultAsync(p => p.Cpf == passeio.CpfPetwalker);
+
+                if (perfilWalker != null)
+                {
+                    perfilWalker.AvaliacaoMedia = (decimal)Math.Round(novaMedia, 1); // ajuste para o nome da propriedade de nota
+                    await _context.SaveChangesAsync();
+                }
+
                 return Ok(avaliacao.Id);
             }
             catch (System.Exception ex)

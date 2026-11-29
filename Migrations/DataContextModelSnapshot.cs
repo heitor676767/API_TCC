@@ -307,6 +307,9 @@ namespace ApiTCC.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<decimal>("AvaliacaoMedia")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<bool>("Disponibilidade")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
