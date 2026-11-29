@@ -35,13 +35,13 @@ namespace API_TCC.Controllers
             return new PasseioDto
             {
                 IdPasseio = p.IdPasseio,
+                DonoCpf = p.CpfDono,
                 StatusPass = p.StatusPass,
                 DataPass = p.DataPass,
                 Duracao = p.Duracao,
                 DataInicio = p.DataInicio,
                 PetRga = p.Pet.Rga,
                 PetNome = p.Pet.Nome,
-                DonoCpf = p.Pet.CpfDono,
                 DonoNome = p.Pet.Dono?.Nome ?? string.Empty,
                 PetwalkerCpf = p.CpfPetwalker,
                 PetwalkerNome = p.PetwalkerPerfil?.Usuario?.Nome ?? string.Empty,
