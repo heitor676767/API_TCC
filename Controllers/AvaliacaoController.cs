@@ -97,6 +97,7 @@ namespace ApiTCC.Controllers
         {
             var avaliacoes = await _context.TB_AVALIACOES
                 .Where(a => a.CpfPetwalker == cpfPetwalker && (a.Comentario == null || !a.Comentario.StartsWith("W|")))
+                .OrderByDescending(a => a.DataPublicacao)
                 .Select(a => new AvaliacaoDto
                 {
                     Id = a.Id,
