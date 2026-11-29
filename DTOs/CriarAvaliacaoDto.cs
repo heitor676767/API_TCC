@@ -12,11 +12,5 @@ namespace ApiTCC.DTOs
 
         [StringLength(250)]
         public string? Comentario { get; set; }
-
-        public int CpfPetwalker { get; set; }
-
-        public int IdUsuario { get; set; }
-
-
     }
 }
