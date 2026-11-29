@@ -125,5 +125,20 @@ namespace ApiTCC.Controllers
 
             return Ok(avaliacoes);
         }
+
+        [HttpGet("MediaUsuario/{cpfDono}")]
+        public async Task<IActionResult> GetMediaUsuario(string cpfDono)
+        {
+            var notas = await _context.TB_AVALIACOES
+                .Where(a => a.Pet.CpfDono == cpfDono
+                         && a.Comentario != null
+                         && a.Comentario.StartsWith("W|"))
+                .Select(a => (double)a.Nota)
+                .ToListAsync();
+
+            double media = notas.Count > 0 ? Math.Round(notas.Average(), 1) : 0.0;
+
+            return Ok(media);
+        }
     }
  }
