@@ -21,6 +21,8 @@ namespace ApiTCC.Models
 
         public string Rga { get; set; } // char(7), FK -> Pet.Rga
 
+        public string CpfDono { get; set; } // char(11), FK -> Usuario.Cpf
+
         public string CpfPetwalker { get; set; } // char(11), FK -> PetwalkerPerfil.Cpf
         //Navegacao
         public Pet Pet { get; set; } = null!;

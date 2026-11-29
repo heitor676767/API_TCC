@@ -196,6 +196,10 @@ namespace ApiTCC.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("IdPasseio"));
 
+                    b.Property<string>("CpfDono")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CpfPetwalker")
                         .IsRequired()
                         .HasMaxLength(11)

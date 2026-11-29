@@ -38,7 +38,7 @@ namespace ApiTCC.Controllers
                 if (passeio.StatusPass != StatusPasseio.Finalizado)
                     return BadRequest("Só é possível avaliar um passeio finalizado.");
 
-                bool ehDonoDoPasseio = passeio.DonoCpf == cpfLogado;
+                bool ehDonoDoPasseio = passeio.CpfDono == cpfLogado;
                 bool ehWalkerDoPasseio = passeio.CpfPetwalker == cpfLogado;
 
                 if (!ehDonoDoPasseio && !ehWalkerDoPasseio)
