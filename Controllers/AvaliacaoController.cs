@@ -96,7 +96,7 @@ namespace ApiTCC.Controllers
         public async Task<IActionResult> GetByPetwalker(string cpfPetwalker)
         {
             var avaliacoes = await _context.TB_AVALIACOES
-                .Where(a => a.CpfPetwalker == cpfPetwalker && a.CpfAvaliador != cpfPetwalker)
+                .Where(a => a.CpfPetwalker == cpfPetwalker && (a.Comentario == null || !a.Comentario.StartsWith("W|")))
                 .Select(a => new AvaliacaoDto
                 {
                     Id = a.Id,
