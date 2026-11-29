@@ -85,6 +85,7 @@ namespace API_TCC.Controllers
                 var passeio = new Passeio
                 {
                     StatusPass = StatusPasseio.Solicitado,
+                    CpfDono = CpfLogado,
                     DataPass = dto.DataPass,
                     Duracao = dto.Duracao,
                     Rga = dto.Rga,

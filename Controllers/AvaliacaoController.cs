@@ -5,6 +5,7 @@ using ApiTCC.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace ApiTCC.Controllers
 {
@@ -25,27 +26,30 @@ namespace ApiTCC.Controllers
         {
             try
             {
-                string? cpfLogado = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
-                                 ?? User.FindFirst("cpf")?.Value;
+                // 1. Usa a mesma claim "Cpf" que funciona no PasseioController
+                string? cpfLogado = User.FindFirstValue("Cpf")?.Trim();
 
                 if (string.IsNullOrWhiteSpace(cpfLogado))
-                    return Unauthorized("Usuário não identificado no token.");
+                    return BadRequest("Usuário não identificado no token (claim 'Cpf' ausente).");
 
                 var passeio = await _context.TB_PASSEIOS.FirstOrDefaultAsync(p => p.IdPasseio == dto.IdPasseio);
                 if (passeio == null)
-                    return NotFound("Passeio não encontrado.");
+                    return BadRequest("Passeio não encontrado.");
 
                 if (passeio.StatusPass != StatusPasseio.Finalizado)
                     return BadRequest("Só é possível avaliar um passeio finalizado.");
 
-                bool ehDonoDoPasseio = passeio.CpfDono == cpfLogado;
-                bool ehWalkerDoPasseio = passeio.CpfPetwalker == cpfLogado;
+                bool ehDonoDoPasseio = passeio.CpfDono?.Trim() == cpfLogado;
+                bool ehWalkerDoPasseio = passeio.CpfPetwalker?.Trim() == cpfLogado;
 
+                // 2. Usa BadRequest com mensagem em vez de Forbid("...") vazio
                 if (!ehDonoDoPasseio && !ehWalkerDoPasseio)
-                    return Forbid("Você não participou deste passeio.");
+                    return BadRequest("Você não participou deste passeio.");
 
-                bool jaAvaliou = await _context.TB_AVALIACOES
-                    .AnyAsync(a => a.IdPasseio == dto.IdPasseio && a.CpfAvaliador == cpfLogado);
+                // 3. Verifica duplicidade sem precisar da coluna CpfAvaliador
+                bool jaAvaliou = ehWalkerDoPasseio
+                    ? await _context.TB_AVALIACOES.AnyAsync(a => a.IdPasseio == dto.IdPasseio && a.Comentario != null && a.Comentario.StartsWith("W|"))
+                    : await _context.TB_AVALIACOES.AnyAsync(a => a.IdPasseio == dto.IdPasseio && (a.Comentario == null || !a.Comentario.StartsWith("W|")));
 
                 if (jaAvaliou)
                     return BadRequest("Você já avaliou este passeio.");
@@ -55,20 +59,19 @@ namespace ApiTCC.Controllers
                     IdPasseio = passeio.IdPasseio,
                     Rga = passeio.Rga,
                     CpfPetwalker = passeio.CpfPetwalker,
-                    CpfAvaliador = cpfLogado,
                     Nota = dto.Nota,
-                    Comentario = dto.Comentario,
+                    Comentario = ehWalkerDoPasseio ? $"W|{dto.Comentario ?? string.Empty}" : dto.Comentario,
                     DataPublicacao = DateTime.Now
                 };
 
                 await _context.TB_AVALIACOES.AddAsync(avaliacao);
                 await _context.SaveChangesAsync();
 
-                // Atualiza AvaliacaoMedia do Petwalker apenas com notas enviadas pelos Donos
+                // 4. Atualiza AvaliacaoMedia do Petwalker apenas com notas enviadas pelos Donos
                 if (ehDonoDoPasseio)
                 {
                     double mediaWalker = await _context.TB_AVALIACOES
-                        .Where(a => a.CpfPetwalker == passeio.CpfPetwalker && a.CpfAvaliador != passeio.CpfPetwalker)
+                        .Where(a => a.CpfPetwalker == passeio.CpfPetwalker && (a.Comentario == null || !a.Comentario.StartsWith("W|")))
                         .AverageAsync(a => (double)a.Nota);
 
                     var perfil = await _context.TB_PETWALKER_PERFIL
@@ -85,7 +88,7 @@ namespace ApiTCC.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(ex.Message);
+                return BadRequest(ex.InnerException?.Message ?? ex.Message);
             }
         }
 
