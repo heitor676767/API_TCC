@@ -34,6 +34,10 @@ namespace ApiTCC.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
+                    b.Property<string>("CpfAvaliador")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CpfPetwalker")
                         .IsRequired()
                         .HasMaxLength(11)

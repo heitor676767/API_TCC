@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-
 namespace ApiTCC.Models
 {
     public class Avaliacao
@@ -22,10 +21,11 @@ namespace ApiTCC.Models
 
         public int IdPasseio { get; set; }
 
+        public string CpfAvaliador { get; set; } = string.Empty; // char(11): CPF do Dono ou do Petwalker
+
         //Navegacao
         public Pet Pet { get; set; } = null!;
         public PetwalkerPerfil PetwalkerPerfil { get; set; } = null!;
         public Passeio Passeio { get; set; } = null!;
-
     }
 }
