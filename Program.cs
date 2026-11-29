@@ -12,7 +12,14 @@ builder.Services.AddDbContext<DataContext>
 (
     options => 
     {
-        options.UseSqlServer(builder.Configuration.GetConnectionString("ConexaoAzure"));
+        // EnableRetryOnFailure: se o Azure SQL (serverless) estiver pausado/acordando, o EF
+        // tenta de novo sozinho em vez de devolver erro na primeira requisição.
+        options.UseSqlServer(
+            builder.Configuration.GetConnectionString("ConexaoAzure"),
+            sql => sql.EnableRetryOnFailure(
+                maxRetryCount: 6,
+                maxRetryDelay: TimeSpan.FromSeconds(10),
+                errorNumbersToAdd: null));
     }
 );
 
