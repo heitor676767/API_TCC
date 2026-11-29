@@ -126,15 +126,34 @@ namespace ApiTCC.Controllers
             return Ok(avaliacoes);
         }
 
-        [HttpGet("MediaUsuario/{cpfDono}")]
-        public async Task<IActionResult> GetMediaUsuario(string cpfDono)
+        [HttpGet("MediaUsuario/{cpf}")]
+        public async Task<IActionResult> GetMediaUsuario(string cpf)
         {
-            var notas = await _context.TB_AVALIACOES
-                .Where(a => a.Pet.CpfDono == cpfDono
-                         && a.Comentario != null
-                         && a.Comentario.StartsWith("W|"))
-                .Select(a => (double)a.Nota)
-                .ToListAsync();
+            string cpfLimpo = cpf.Trim();
+
+            var usuario = await _context.TB_USUARIOS
+                .FirstOrDefaultAsync(u => u.Cpf.Trim() == cpfLimpo);
+
+            if (usuario == null)
+                return Ok(0.0);
+
+ 
+            if (usuario.TipoUsuario == "Petwalker")
+            {
+                var perfil = await _context.TB_PETWALKER_PERFIL
+                    .FirstOrDefaultAsync(p => p.Cpf.Trim() == cpfLimpo);
+
+                return Ok(perfil != null ? (double)perfil.AvaliacaoMedia : 0.0);
+            }
+
+
+            var notas = await (from a in _context.TB_AVALIACOES
+                               join p in _context.TB_PASSEIOS on a.IdPasseio equals p.IdPasseio
+                               where p.CpfDono.Trim() == cpfLimpo
+                                  && a.Comentario != null
+                                  && a.Comentario.StartsWith("W|")
+                               select (double)a.Nota)
+                              .ToListAsync();
 
             double media = notas.Count > 0 ? Math.Round(notas.Average(), 1) : 0.0;
 
