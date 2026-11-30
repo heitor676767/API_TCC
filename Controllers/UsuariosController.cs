@@ -4,10 +4,9 @@ using ApiTCC.DTOs;
 using ApiTCC.Models;
 using ApiTCC.Utils;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
+
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -35,10 +34,12 @@ namespace ApiTCC.Controllers
         {
             return await _context.TB_USUARIOS.AnyAsync(x => x.Email.ToLower() == email.ToLower());
         }
+
         private async Task<bool> CpfExistente(string cpf)
         {
             return await _context.TB_USUARIOS.AnyAsync(x => x.Cpf == cpf);
         }
+
         private async Task<bool> TelefoneExistente(string telefone)
         {
             return await _context.TB_USUARIOS.AnyAsync(x => x.Telefone == telefone);
@@ -60,7 +61,7 @@ namespace ApiTCC.Controllers
         private string CriarToken(Usuario usuario, Guid sessaoId)
         {
             List<Claim> claims = new List<Claim>
-        {
+            {
                 new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
                 new Claim(ClaimTypes.Name, usuario.Nome),
                 new Claim("Cpf", usuario.Cpf),
@@ -68,7 +69,7 @@ namespace ApiTCC.Controllers
             };
             claims.AddRange(ObterRoleClaims(usuario));
             SymmetricSecurityKey key = new SymmetricSecurityKey(Encoding.UTF8
-            .GetBytes(_configuration.GetSection("ConfiguracaoToken:Chave").Value));
+                .GetBytes(_configuration.GetSection("ConfiguracaoToken:Chave").Value));
             SigningCredentials creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha512Signature);
             SecurityTokenDescriptor tokenDescriptor = new SecurityTokenDescriptor
             {
@@ -130,22 +131,16 @@ namespace ApiTCC.Controllers
                 user.PasswordHash = hash;
                 user.PasswordSalt = salt;
 
-                // Diferenciação Dono x Petwalker acontece AQUI, na API: se o TipoUsuario
-                // for Petwalker, garantimos a criação do perfil correspondente
-                // (TB_PETWALKER_PERFIL) já no cadastro.
                 if (user.TipoUsuario == "Petwalker")
                 {
                     user.PetwalkerPerfil ??= new PetwalkerPerfil();
                     user.PetwalkerPerfil.Cpf = user.Cpf;
 
-                    // Se o app ainda não envia AreaAtendimento num campo próprio,
-                    // usamos o CEP como valor provisório para não violar o NOT NULL.
                     if (string.IsNullOrWhiteSpace(user.PetwalkerPerfil.AreaAtendimento))
                         user.PetwalkerPerfil.AreaAtendimento = user.Cep;
                 }
                 else
                 {
-                    // Se for só Dono, garante que nenhum perfil de petwalker seja criado por engano.
                     user.PetwalkerPerfil = null;
                 }
 
@@ -167,7 +162,7 @@ namespace ApiTCC.Controllers
             try
             {
                 Usuario? usuario = await _context.TB_USUARIOS
-                    .Include(x => x.PetwalkerPerfil) // inclui o perfil pra o app já saber, no login, se esse usuário é petwalker
+                    .Include(x => x.PetwalkerPerfil)
                     .FirstOrDefaultAsync(x => x.Cpf == credenciais.Cpf);
 
                 if (usuario == null)
@@ -187,7 +182,7 @@ namespace ApiTCC.Controllers
                         EnderecoIp = HttpContext.Connection.RemoteIpAddress?.ToString(),
                         DataCriacao = DateTime.UtcNow,
                         UltimoAcesso = DateTime.UtcNow,
-                        DataExpiracao = DateTime.UtcNow.AddDays(1) // igual à validade do seu JWT
+                        DataExpiracao = DateTime.UtcNow.AddDays(1)
                     };
 
                     _context.TB_SESSOES_USUARIO.Add(sessao);
@@ -200,18 +195,13 @@ namespace ApiTCC.Controllers
 
                     return Ok(usuario);
                 }
-
             }
             catch (System.Exception ex)
             {
                 return BadRequest(ex.Message + " _ " + ex.InnerException);
             }
-
         }
 
-        // PUT /Usuarios   body: { nome, telefone, cep, genero?, foto? }
-        // Edita o perfil do próprio usuário logado (CPF vem do token, não de parâmetro).
-        // CPF, Email e TipoUsuario não são editáveis aqui de propósito.
         [HttpPut]
         public async Task<IActionResult> AtualizarUsuario(AtualizarUsuarioDto dto)
         {
@@ -256,7 +246,7 @@ namespace ApiTCC.Controllers
             }
         }
 
-        [AllowAnonymous]//testando
+        [AllowAnonymous]
         [HttpGet("GetAll")]
         public async Task<IActionResult> GetUsuarios()
         {
@@ -298,7 +288,6 @@ namespace ApiTCC.Controllers
             {
                 return BadRequest(ex.Message + " _ " + ex.InnerException);
             }
-
         }
 
         [AllowAnonymous]
@@ -311,7 +300,7 @@ namespace ApiTCC.Controllers
                     .FirstOrDefaultAsync(x => x.Email.ToLower() == dto.Email.ToLower());
 
                 if (usuario == null)
-                    return Ok(); // não revela se o e-mail existe ou não, por segurança
+                    return Ok();
 
                 string codigo = new Random().Next(100000, 999999).ToString();
 
@@ -335,8 +324,6 @@ namespace ApiTCC.Controllers
                 return BadRequest(ex.Message);
             }
         }
-
-
 
         [AllowAnonymous]
         [HttpPost("RedefinirSenha")]
@@ -389,79 +376,91 @@ namespace ApiTCC.Controllers
                 string cpfLimpo = cpfLogado.Trim();
 
                 var usuario = await _context.TB_USUARIOS
-                    .Include(u => u.Pets)
-                        .ThenInclude(p => p.Avaliacoes)
-                    .Include(u => u.Pets)
-                        .ThenInclude(p => p.Passeios)
-                    .Include(u => u.PetwalkerPerfil)
-                        .ThenInclude(pw => pw!.Avaliacoes)
-                    .Include(u => u.PetwalkerPerfil)
-                        .ThenInclude(pw => pw!.Passeios)
+                    .AsNoTracking()
                     .FirstOrDefaultAsync(u => u.Cpf.Trim() == cpfLimpo);
 
                 if (usuario == null)
                     return NotFound("Usuário não encontrado.");
 
-                // 1. Reúne todos os passeios ligados aos pets (Dono) ou ao perfil (Petwalker)
-                var passeiosPets = usuario.Pets.SelectMany(p => p.Passeios);
-                var passeiosWalker = usuario.PetwalkerPerfil?.Passeios ?? Enumerable.Empty<Passeio>();
-                var todosPasseios = passeiosPets
-                    .Concat(passeiosWalker)
-                    .DistinctBy(p => p.IdPasseio)
-                    .ToList();
-
-                var idsPasseios = todosPasseios.Select(p => p.IdPasseio).ToList();
-
-                // 2. Remove todas as avaliações vinculadas aos pets, ao petwalker ou aos passeios
-                var avaliacoesPorPasseio = await _context.TB_AVALIACOES
-                    .Where(a => idsPasseios.Contains(a.IdPasseio))
+                // 1. Reúne todos os IDs de passeios e avaliações ligados ao Dono (via Pets) ou ao Petwalker
+                var idsPasseiosPets = await _context.TB_USUARIOS
+                    .Where(u => u.Cpf.Trim() == cpfLimpo)
+                    .SelectMany(u => u.Pets)
+                    .SelectMany(p => p.Passeios)
+                    .Select(pa => pa.IdPasseio)
                     .ToListAsync();
 
-                var avaliacoesPets = usuario.Pets.SelectMany(p => p.Avaliacoes);
-                var avaliacoesWalker = usuario.PetwalkerPerfil?.Avaliacoes ?? Enumerable.Empty<Avaliacao>();
+                var idsPasseiosWalker = await _context.TB_PETWALKER_PERFIL
+                    .Where(pw => pw.Cpf.Trim() == cpfLimpo)
+                    .SelectMany(pw => pw.Passeios)
+                    .Select(pa => pa.IdPasseio)
+                    .ToListAsync();
 
-                var todasAvaliacoes = avaliacoesPorPasseio
-                    .Concat(avaliacoesPets)
-                    .Concat(avaliacoesWalker)
-                    .DistinctBy(a => a.Id)
+                var idsPasseios = idsPasseiosPets
+                    .Concat(idsPasseiosWalker)
+                    .Distinct()
                     .ToList();
-                // 2. Remove todas as avaliações vinculadas aos pets, ao petwalker ou aos passeios
-                if (todasAvaliacoes.Any())
+
+                var idsAvaliacoesPets = await _context.TB_USUARIOS
+                    .Where(u => u.Cpf.Trim() == cpfLimpo)
+                    .SelectMany(u => u.Pets)
+                    .SelectMany(p => p.Avaliacoes)
+                    .Select(a => a.Id)
+                    .ToListAsync();
+
+                var idsAvaliacoesWalker = await _context.TB_PETWALKER_PERFIL
+                    .Where(pw => pw.Cpf.Trim() == cpfLimpo)
+                    .SelectMany(pw => pw.Avaliacoes)
+                    .Select(a => a.Id)
+                    .ToListAsync();
+
+                var idsAvaliacoes = idsAvaliacoesPets
+                    .Concat(idsAvaliacoesWalker)
+                    .Distinct()
+                    .ToList();
+
+                // 2. Remove avaliações
+                if (idsAvaliacoes.Any() || idsPasseios.Any())
                 {
-                    _context.TB_AVALIACOES.RemoveRange(todasAvaliacoes);
-                    await _context.SaveChangesAsync();
+                    await _context.TB_AVALIACOES
+                        .Where(a => idsAvaliacoes.Contains(a.Id) || idsPasseios.Contains(a.IdPasseio))
+                        .ExecuteDeleteAsync();
                 }
 
-                // 3. Remove os passeios
-                if (todosPasseios.Any())
+                // 3. Remove transações e passeios
+                if (idsPasseios.Any())
                 {
-                    _context.TB_PASSEIOS.RemoveRange(todosPasseios);
-                    await _context.SaveChangesAsync();
+                    await _context.TB_TRANSACOES
+                        .Where(t => idsPasseios.Contains(t.IdPasseio))
+                        .ExecuteDeleteAsync();
+
+                    await _context.TB_PASSEIOS
+                        .Where(pa => idsPasseios.Contains(pa.IdPasseio))
+                        .ExecuteDeleteAsync();
                 }
 
-                // 4. Remove os pets (se for Dono) e o perfil (se for Petwalker)
-                if (usuario.Pets.Any())
-                    _context.TB_PETS.RemoveRange(usuario.Pets);
+                // 4. Remove pets (se Dono) e perfil (se Petwalker)
+                await _context.TB_PETS
+                    .Where(p => p.CpfDono.Trim() == cpfLimpo)
+                    .ExecuteDeleteAsync();
 
-                if (usuario.PetwalkerPerfil != null)
-                    _context.TB_PETWALKER_PERFIL.Remove(usuario.PetwalkerPerfil);
+                await _context.TB_PETWALKER_PERFIL
+                    .Where(pw => pw.Cpf.Trim() == cpfLimpo)
+                    .ExecuteDeleteAsync();
 
-                // 5. Remove sessões ativas/antigas e códigos de recuperação de senha
-                var sessoes = await _context.TB_SESSOES_USUARIO
+                // 5. Remove sessões e códigos de recuperação de senha
+                await _context.TB_SESSOES_USUARIO
                     .Where(s => s.CpfUsuario.Trim() == cpfLimpo)
-                    .ToListAsync();
-                if (sessoes.Any())
-                    _context.TB_SESSOES_USUARIO.RemoveRange(sessoes);
+                    .ExecuteDeleteAsync();
 
-                var codigos = await _context.TB_CODIGOS_RECUPERACAO
+                await _context.TB_CODIGOS_RECUPERACAO
                     .Where(c => c.Email.ToLower() == usuario.Email.ToLower())
-                    .ToListAsync();
-                if (codigos.Any())
-                    _context.TB_CODIGOS_RECUPERACAO.RemoveRange(codigos);
+                    .ExecuteDeleteAsync();
 
                 // 6. Remove o usuário
-                _context.TB_USUARIOS.Remove(usuario);
-                await _context.SaveChangesAsync();
+                await _context.TB_USUARIOS
+                    .Where(u => u.Cpf.Trim() == cpfLimpo)
+                    .ExecuteDeleteAsync();
 
                 return NoContent();
             }
@@ -470,7 +469,5 @@ namespace ApiTCC.Controllers
                 return BadRequest("Não foi possível excluir a conta: " + (ex.InnerException?.Message ?? ex.Message));
             }
         }
-
     }
-
 }

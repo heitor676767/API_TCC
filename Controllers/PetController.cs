@@ -1,15 +1,12 @@
+using API_TCC.DTOs;
 using ApiTCC.Data;
 using ApiTCC.Models;
 using ApiTCC.Utils;
-using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using System.Security.Claims;
-using Microsoft.IdentityModel.Tokens;
-using System.Text;
-using Microsoft.AspNetCore.Authorization;
-using API_TCC.DTOs;
 
 namespace API_TCC.Controllers
 {
@@ -27,15 +24,11 @@ namespace API_TCC.Controllers
             _configuration = configuration;
         }
 
-
         private async Task<bool> PetExistente(string rga)
         {
-            if (await _context.TB_PETS.AnyAsync(x => x.Rga.ToLower() == rga.ToLower()))
-            {
-                return true;
-            }
-            return false;
+            return await _context.TB_PETS.AnyAsync(x => x.Rga.ToLower() == rga.ToLower());
         }
+
         [AllowAnonymous]
         [HttpPost("Registrar")]
         public async Task<IActionResult> RegistrarPet(PetDto dto)
@@ -81,7 +74,6 @@ namespace API_TCC.Controllers
             {
                 return BadRequest(ex.Message + " _ " + ex.InnerException);
             }
-
         }
 
         [Authorize]
@@ -104,18 +96,18 @@ namespace API_TCC.Controllers
                     return NotFound("Pet não encontrado.");
 
                 var idsPasseios = await _context.TB_PETS
-                    .Where(p => p.Rga.Trim() == rgaLimpo)
+                    .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
                     .SelectMany(p => p.Passeios)
                     .Select(pa => pa.IdPasseio)
                     .ToListAsync();
 
                 var idsAvaliacoesPet = await _context.TB_PETS
-                    .Where(p => p.Rga.Trim() == rgaLimpo)
+                    .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
                     .SelectMany(p => p.Avaliacoes)
                     .Select(a => a.Id)
                     .ToListAsync();
 
-                // 1. Apaga avaliações ligadas ao pet ou aos passeios dele
+                // 1. Remove avaliações vinculadas ao pet ou aos passeios dele
                 if (idsAvaliacoesPet.Any() || idsPasseios.Any())
                 {
                     await _context.TB_AVALIACOES
@@ -123,15 +115,19 @@ namespace API_TCC.Controllers
                         .ExecuteDeleteAsync();
                 }
 
-                // 2. Apaga os passeios do pet
+                // 2. Remove transações e passeios vinculados ao pet
                 if (idsPasseios.Any())
                 {
+                    await _context.TB_TRANSACOES
+                        .Where(t => idsPasseios.Contains(t.IdPasseio))
+                        .ExecuteDeleteAsync();
+
                     await _context.TB_PASSEIOS
                         .Where(pa => idsPasseios.Contains(pa.IdPasseio))
                         .ExecuteDeleteAsync();
                 }
 
-                // 3. Apaga o pet
+                // 3. Remove o pet
                 await _context.TB_PETS
                     .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
                     .ExecuteDeleteAsync();
