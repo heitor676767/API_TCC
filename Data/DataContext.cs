@@ -193,6 +193,10 @@ namespace ApiTCC.Data
                 entity.Property(e => e.Peso)
                     .IsRequired();
 
+                entity.Property(e => e.Ativo)
+                    .HasDefaultValue(true)
+                    .IsRequired();
+
                 entity.Property(e => e.Porte)
                     .HasConversion<string>()
                     .HasMaxLength(15)

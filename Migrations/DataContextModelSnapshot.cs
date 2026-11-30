@@ -242,6 +242,11 @@ namespace ApiTCC.Migrations
                         .HasColumnType("nchar(7)")
                         .IsFixedLength();
 
+                    b.Property<bool>("Ativo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("CpfDono")
                         .IsRequired()
                         .HasMaxLength(11)

@@ -16,6 +16,8 @@ namespace ApiTCC.Models
 
         public string Especie { get; set; } = string.Empty;
 
+        public bool Ativo { get; set; } = true;
+
         public string? Foto { get; set; } 
 
         public string Raca { get; set; } = string.Empty;
