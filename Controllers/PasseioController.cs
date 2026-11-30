@@ -24,15 +24,6 @@ namespace API_TCC.Controllers
 
         private string? CpfLogado => User.FindFirstValue("Cpf");
 
-        // ---------------------------------------------------------------------------------
-        // Regras de cobrança, configuráveis sem recompilar
-        // (appsettings.json ou "Variáveis de ambiente" do App Service no Azure).
-        //
-        // Para DEMONSTRAÇÃO / TESTES (passeio curto, dentro de casa), no Azure crie:
-        //     Passeio__DistanciaMinimaKm  = 0
-        //     Passeio__FracaoTempoMinimo  = 0
-        // Valores padrão (se nada for configurado): 0,5 km, 1/3 do tempo, R$ 0,80/min.
-        // ---------------------------------------------------------------------------------
         private sealed record RegrasCobranca(decimal PrecoPorMinuto, double DistanciaMinimaKm, double FracaoTempoMinimo);
 
         private RegrasCobranca ObterRegras() => new RegrasCobranca(
@@ -40,8 +31,29 @@ namespace API_TCC.Controllers
             Math.Max(0.0, _configuration.GetValue("Passeio:DistanciaMinimaKm", 0.5)),
             Math.Clamp(_configuration.GetValue("Passeio:FracaoTempoMinimo", 1.0 / 3.0), 0.0, 1.0));
 
-        // GET /Passeio/Regras
-        // O app lê o preço e os mínimos daqui, assim front e API sempre usam os mesmos valores.
+        private int MinutosParaExpirar => _configuration.GetValue("Passeio:MinutosParaExpirarSolicitacao", 10);
+
+        private bool SolicitacaoExpirada(Passeio passeio) =>
+            passeio.StatusPass == StatusPasseio.Solicitado
+            && passeio.DataPass < DateTime.Now.AddMinutes(-MinutosParaExpirar);
+
+        private async Task ExpirarSolicitacoesPendentesAsync(IEnumerable<Passeio> passeios)
+        {
+            bool alterou = false;
+
+            foreach (Passeio p in passeios)
+            {
+                if (SolicitacaoExpirada(p))
+                {
+                    p.StatusPass = StatusPasseio.Cancelado;
+                    alterou = true;
+                }
+            }
+
+            if (alterou)
+                await _context.SaveChangesAsync();
+        }
+
         [HttpGet("Regras")]
         public IActionResult Regras()
         {
@@ -62,8 +74,18 @@ namespace API_TCC.Controllers
                 .Include(p => p.LocalizacaoPasseio);
         }
 
-        private static PasseioDto ParaDto(Passeio p)
+        private PasseioDto ParaDto(Passeio p, Dictionary<int, decimal>? valoresPorPasseio = null)
         {
+            decimal? valor = null;
+            if (valoresPorPasseio != null && valoresPorPasseio.TryGetValue(p.IdPasseio, out decimal v))
+                valor = v;
+            else
+                valor = _context.TB_TRANSACOES
+                    .Where(t => t.IdPasseio == p.IdPasseio)
+                    .OrderByDescending(t => t.IdTransacao)
+                    .Select(t => (decimal?)t.Valor)
+                    .FirstOrDefault();
+
             return new PasseioDto
             {
                 IdPasseio = p.IdPasseio,
@@ -72,6 +94,7 @@ namespace API_TCC.Controllers
                 DataPass = p.DataPass,
                 Duracao = p.Duracao,
                 DataInicio = p.DataInicio,
+                Valor = valor,
                 PetRga = p.Pet.Rga,
                 PetNome = p.Pet.Nome,
                 DonoNome = p.Pet.Dono?.Nome ?? string.Empty,
@@ -87,9 +110,6 @@ namespace API_TCC.Controllers
             };
         }
 
-        // POST /Passeio/Solicitar
-        // Só um Dono pode solicitar, e só pra um pet que realmente seja dele
-        // (não confiamos em nada que o app mande além do que está no token + no banco).
         [Authorize(Roles = "Dono")]
         [HttpPost("Solicitar")]
         public async Task<IActionResult> Solicitar(SolicitarPasseioDto dto)
@@ -118,7 +138,7 @@ namespace API_TCC.Controllers
                 {
                     StatusPass = StatusPasseio.Solicitado,
                     CpfDono = CpfLogado,
-                    DataPass = dto.DataPass,
+                    DataPass = DateTime.Now,
                     Duracao = dto.Duracao,
                     Rga = dto.Rga,
                     CpfPetwalker = dto.CpfPetwalker,
@@ -143,8 +163,6 @@ namespace API_TCC.Controllers
             }
         }
 
-        // Retorna passeios diferentes dependendo do papel: Dono vê os que pediu,
-        // Petwalker vê os que aceitou/foi designado.
         [HttpGet("Meus")]
         public async Task<IActionResult> Meus()
         {
@@ -158,7 +176,19 @@ namespace API_TCC.Controllers
                     .OrderByDescending(p => p.DataPass)
                     .ToListAsync();
 
-                return Ok(passeios.Select(ParaDto));
+                await ExpirarSolicitacoesPendentesAsync(passeios);
+
+                var ids = passeios.Select(p => p.IdPasseio).ToList();
+                var transacoes = await _context.TB_TRANSACOES
+                    .Where(t => ids.Contains(t.IdPasseio))
+                    .OrderByDescending(t => t.IdTransacao)
+                    .ToListAsync();
+
+                var valoresPorPasseio = transacoes
+                    .GroupBy(t => t.IdPasseio)
+                    .ToDictionary(g => g.Key, g => g.First().Valor);
+
+                return Ok(passeios.Select(p => ParaDto(p, valoresPorPasseio)));
             }
             catch (System.Exception ex)
             {
@@ -166,7 +196,6 @@ namespace API_TCC.Controllers
             }
         }
 
-        // Só o dono do pet ou o petwalker daquele passeio específico podem ver o detalhe.
         [HttpGet("{id}")]
         public async Task<IActionResult> GetPorId(int id)
         {
@@ -182,6 +211,8 @@ namespace API_TCC.Controllers
                 if (passeio.Pet.CpfDono != CpfLogado && passeio.CpfPetwalker != CpfLogado)
                     return Forbid();
 
+                await ExpirarSolicitacoesPendentesAsync(new[] { passeio });
+
                 return Ok(ParaDto(passeio));
             }
             catch (System.Exception ex)
@@ -190,7 +221,6 @@ namespace API_TCC.Controllers
             }
         }
 
-        // PUT /Passeio/{id}/Aceitar
         [Authorize(Roles = "Petwalker")]
         [HttpPut("{id}/Aceitar")]
         public async Task<IActionResult> Aceitar(int id)
@@ -198,6 +228,13 @@ namespace API_TCC.Controllers
             Passeio? passeio = await _context.TB_PASSEIOS.FirstOrDefaultAsync(p => p.IdPasseio == id);
             if (passeio == null) return NotFound("Passeio não encontrado.");
             if (passeio.CpfPetwalker != CpfLogado) return Forbid();
+
+            if (SolicitacaoExpirada(passeio))
+            {
+                passeio.StatusPass = StatusPasseio.Cancelado;
+                await _context.SaveChangesAsync();
+                return BadRequest("Essa solicitação expirou porque não foi aceita a tempo.");
+            }
 
             if (passeio.StatusPass != StatusPasseio.Solicitado)
                 return BadRequest($"Não é possível aceitar um passeio no status '{passeio.StatusPass}'.");
@@ -207,7 +244,6 @@ namespace API_TCC.Controllers
             return Ok(passeio.StatusPass);
         }
 
-        // PUT /Passeio/{id}/Recusar
         [Authorize(Roles = "Petwalker")]
         [HttpPut("{id}/Recusar")]
         public async Task<IActionResult> Recusar(int id)
@@ -223,7 +259,6 @@ namespace API_TCC.Controllers
             return Ok(passeio.StatusPass);
         }
 
-        // PUT /Passeio/{id}/Iniciar
         [Authorize(Roles = "Petwalker")]
         [HttpPut("{id}/Iniciar")]
         public async Task<IActionResult> Iniciar(int id)
@@ -240,7 +275,6 @@ namespace API_TCC.Controllers
             return Ok(passeio.StatusPass);
         }
 
-        // PUT /Passeio/{id}/Finalizar
         [Authorize(Roles = "Petwalker")]
         [HttpPut("{id}/Finalizar")]
         public async Task<IActionResult> Finalizar(
@@ -270,8 +304,6 @@ namespace API_TCC.Controllers
                     : agoraUtc;
 
                 double minutosDecorridos = Math.Max(0, (agoraUtc - inicioUtc).TotalMinutes);
-
-                // Teto: não remunera tempo além da duração contratada
                 double minutosCobraveis = Math.Min(minutosDecorridos, duracaoContratada);
 
                 bool cumpriuTempoMinimo = minutosCobraveis >= minimoMinutos;
@@ -304,9 +336,6 @@ namespace API_TCC.Controllers
             }
         }
 
-        // PUT /Passeio/{id}/Cancelar
-        // O Dono que pediu pode cancelar enquanto estiver Solicitado ou Aceito.
-        // O Petwalker do passeio pode cancelar depois de aceitar (Aceito), mas só antes de iniciar.
         [Authorize]
         [HttpPut("{id}/Cancelar")]
         public async Task<IActionResult> Cancelar(int id)
