@@ -24,9 +24,9 @@ namespace ApiTCC.Controllers
         public readonly IConfiguration _configuration;
         private readonly EmailService _emailService;
 
-        public UsuariosController(DataContext context, IConfiguration configuration, EmailService emailService) 
-        { 
-            _context = context; 
+        public UsuariosController(DataContext context, IConfiguration configuration, EmailService emailService)
+        {
+            _context = context;
             _configuration = configuration;
             _emailService = emailService;
         }
@@ -58,8 +58,8 @@ namespace ApiTCC.Controllers
         }
 
         private string CriarToken(Usuario usuario, Guid sessaoId)
-{
-        List<Claim> claims = new List<Claim>
+        {
+            List<Claim> claims = new List<Claim>
         {
                 new Claim(ClaimTypes.NameIdentifier, usuario.Id.ToString()),
                 new Claim(ClaimTypes.Name, usuario.Nome),
@@ -72,9 +72,9 @@ namespace ApiTCC.Controllers
             SigningCredentials creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha512Signature);
             SecurityTokenDescriptor tokenDescriptor = new SecurityTokenDescriptor
             {
-            Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.Now.AddDays(1),
-            SigningCredentials = creds
+                Subject = new ClaimsIdentity(claims),
+                Expires = DateTime.Now.AddDays(1),
+                SigningCredentials = creds
             };
             JwtSecurityTokenHandler tokenHandler = new JwtSecurityTokenHandler();
             SecurityToken token = tokenHandler.CreateToken(tokenDescriptor);
@@ -202,7 +202,7 @@ namespace ApiTCC.Controllers
                 }
 
             }
-            catch(System.Exception ex)
+            catch (System.Exception ex)
             {
                 return BadRequest(ex.Message + " _ " + ex.InnerException);
             }
@@ -377,6 +377,94 @@ namespace ApiTCC.Controllers
             }
         }
 
+        [HttpDelete]
+        public async Task<IActionResult> ExcluirUsuario()
+        {
+            try
+            {
+                string? cpfLogado = User.FindFirstValue("Cpf");
+                if (cpfLogado == null)
+                    return Unauthorized();
+
+                string cpfLimpo = cpfLogado.Trim();
+
+                var usuario = await _context.TB_USUARIOS
+                    .Include(u => u.Pets)
+                        .ThenInclude(p => p.Avaliacoes)
+                    .Include(u => u.Pets)
+                        .ThenInclude(p => p.Passeios)
+                    .Include(u => u.PetwalkerPerfil)
+                        .ThenInclude(pw => pw!.Avaliacoes)
+                    .Include(u => u.PetwalkerPerfil)
+                        .ThenInclude(pw => pw!.Passeios)
+                    .FirstOrDefaultAsync(u => u.Cpf.Trim() == cpfLimpo);
+
+                if (usuario == null)
+                    return NotFound("Usuário não encontrado.");
+
+                // 1. Reúne todos os passeios ligados aos pets (Dono) ou ao perfil (Petwalker)
+                var passeiosPets = usuario.Pets.SelectMany(p => p.Passeios);
+                var passeiosWalker = usuario.PetwalkerPerfil?.Passeios ?? Enumerable.Empty<Passeio>();
+                var todosPasseios = passeiosPets
+                    .Concat(passeiosWalker)
+                    .DistinctBy(p => p.IdPasseio)
+                    .ToList();
+
+                var idsPasseios = todosPasseios.Select(p => p.IdPasseio).ToList();
+
+                // 2. Remove todas as avaliações vinculadas aos pets, ao petwalker ou aos passeios
+                var avaliacoesPorPasseio = await _context.TB_AVALIACOES
+                    .Where(a => idsPasseios.Contains(a.IdPasseio))
+                    .ToListAsync();
+
+                var avaliacoesPets = usuario.Pets.SelectMany(p => p.Avaliacoes);
+                var avaliacoesWalker = usuario.PetwalkerPerfil?.Avaliacoes ?? Enumerable.Empty<Avaliacao>();
+
+                var todasAvaliacoes = avaliacoesPorPasseio
+                    .Concat(avaliacoesPets)
+                    .Concat(avaliacoesWalker)
+                    .DistinctBy(a => a.Id)
+                    .ToList();
+
+                if (todasAvaliacoes.Any())
+                    _context.TB_AVALIACOES.RemoveRange(todasAvaliacoes);
+
+                // 3. Remove os passeios
+                if (todosPasseios.Any())
+                    _context.TB_PASSEIOS.RemoveRange(todosPasseios);
+
+                // 4. Remove os pets (se for Dono) e o perfil (se for Petwalker)
+                if (usuario.Pets.Any())
+                    _context.TB_PETS.RemoveRange(usuario.Pets);
+
+                if (usuario.PetwalkerPerfil != null)
+                    _context.TB_PETWALKER_PERFIL.Remove(usuario.PetwalkerPerfil);
+
+                // 5. Remove sessões ativas/antigas e códigos de recuperação de senha
+                var sessoes = await _context.TB_SESSOES_USUARIO
+                    .Where(s => s.CpfUsuario.Trim() == cpfLimpo)
+                    .ToListAsync();
+                if (sessoes.Any())
+                    _context.TB_SESSOES_USUARIO.RemoveRange(sessoes);
+
+                var codigos = await _context.TB_CODIGOS_RECUPERACAO
+                    .Where(c => c.Email.ToLower() == usuario.Email.ToLower())
+                    .ToListAsync();
+                if (codigos.Any())
+                    _context.TB_CODIGOS_RECUPERACAO.RemoveRange(codigos);
+
+                // 6. Remove o usuário
+                _context.TB_USUARIOS.Remove(usuario);
+                await _context.SaveChangesAsync();
+
+                return NoContent();
+            }
+            catch (System.Exception ex)
+            {
+                return BadRequest("Não foi possível excluir a conta: " + (ex.InnerException?.Message ?? ex.Message));
+            }
+        }
+
     }
-    
+
 }
