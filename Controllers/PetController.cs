@@ -85,7 +85,7 @@ namespace API_TCC.Controllers
         }
 
         [Authorize]
-        [HttpDelete("{rga}")]
+        [HttpDelete("{*rga}")]
         public async Task<IActionResult> ExcluirPet(string rga)
         {
             try
@@ -94,42 +94,47 @@ namespace API_TCC.Controllers
                 if (cpfLogado == null)
                     return Unauthorized();
 
-                string rgaLimpo = rga.Trim();
+                string rgaLimpo = Uri.UnescapeDataString(rga).Trim();
+                string cpfLimpo = cpfLogado.Trim();
 
-                var pet = await _context.TB_PETS
-                    .Include(p => p.Avaliacoes)
-                    .Include(p => p.Passeios)
-                    .FirstOrDefaultAsync(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLogado.Trim());
+                bool petExiste = await _context.TB_PETS
+                    .AnyAsync(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo);
 
-                if (pet == null)
+                if (!petExiste)
                     return NotFound("Pet não encontrado.");
 
-                var idsPasseios = pet.Passeios.Select(p => p.IdPasseio).ToList();
-
-                var avaliacoesPasseios = await _context.TB_AVALIACOES
-                    .Where(a => idsPasseios.Contains(a.IdPasseio))
+                var idsPasseios = await _context.TB_PETS
+                    .Where(p => p.Rga.Trim() == rgaLimpo)
+                    .SelectMany(p => p.Passeios)
+                    .Select(pa => pa.IdPasseio)
                     .ToListAsync();
 
-                var todasAvaliacoes = pet.Avaliacoes
-                    .Concat(avaliacoesPasseios)
-                    .DistinctBy(a => a.Id)
-                    .ToList();
+                var idsAvaliacoesPet = await _context.TB_PETS
+                    .Where(p => p.Rga.Trim() == rgaLimpo)
+                    .SelectMany(p => p.Avaliacoes)
+                    .Select(a => a.Id)
+                    .ToListAsync();
 
-                if (todasAvaliacoes.Any())
+                // 1. Apaga avaliações ligadas ao pet ou aos passeios dele
+                if (idsAvaliacoesPet.Any() || idsPasseios.Any())
                 {
-                    _context.TB_AVALIACOES.RemoveRange(todasAvaliacoes);
-                    await _context.SaveChangesAsync();
+                    await _context.TB_AVALIACOES
+                        .Where(a => idsAvaliacoesPet.Contains(a.Id) || idsPasseios.Contains(a.IdPasseio))
+                        .ExecuteDeleteAsync();
                 }
 
-                if (pet.Passeios.Any())
+                // 2. Apaga os passeios do pet
+                if (idsPasseios.Any())
                 {
-                    _context.TB_PASSEIOS.RemoveRange(pet.Passeios);
-                    await _context.SaveChangesAsync();
+                    await _context.TB_PASSEIOS
+                        .Where(pa => idsPasseios.Contains(pa.IdPasseio))
+                        .ExecuteDeleteAsync();
                 }
 
-
-                _context.TB_PETS.Remove(pet);
-                await _context.SaveChangesAsync();
+                // 3. Apaga o pet
+                await _context.TB_PETS
+                    .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
+                    .ExecuteDeleteAsync();
 
                 return NoContent();
             }
