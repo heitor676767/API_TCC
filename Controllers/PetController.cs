@@ -116,17 +116,17 @@ namespace API_TCC.Controllers
                     .ToList();
 
                 if (todasAvaliacoes.Any())
+                {
                     _context.TB_AVALIACOES.RemoveRange(todasAvaliacoes);
+                    await _context.SaveChangesAsync();
+                }
 
                 if (pet.Passeios.Any())
-                    _context.TB_PASSEIOS.RemoveRange(pet.Passeios);
-
-                // Garante que nenhuma Avaliacao rastreada via shadow FK fique órfã ao apagar o Passeio
-                foreach (var entry in _context.ChangeTracker.Entries<Avaliacao>()
-                    .Where(e => e.State == EntityState.Unchanged || e.State == EntityState.Modified))
                 {
-                    entry.State = EntityState.Deleted;
+                    _context.TB_PASSEIOS.RemoveRange(pet.Passeios);
+                    await _context.SaveChangesAsync();
                 }
+
 
                 _context.TB_PETS.Remove(pet);
                 await _context.SaveChangesAsync();

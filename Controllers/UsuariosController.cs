@@ -425,18 +425,18 @@ namespace ApiTCC.Controllers
                     .Concat(avaliacoesWalker)
                     .DistinctBy(a => a.Id)
                     .ToList();
-
+                // 2. Remove todas as avaliações vinculadas aos pets, ao petwalker ou aos passeios
                 if (todasAvaliacoes.Any())
+                {
                     _context.TB_AVALIACOES.RemoveRange(todasAvaliacoes);
+                    await _context.SaveChangesAsync();
+                }
 
                 // 3. Remove os passeios
                 if (todosPasseios.Any())
-                    _context.TB_PASSEIOS.RemoveRange(todosPasseios);
-
-                foreach (var entry in _context.ChangeTracker.Entries<Avaliacao>()
-            .Where(e => e.State == EntityState.Unchanged || e.State == EntityState.Modified))
                 {
-                    entry.State = EntityState.Deleted;
+                    _context.TB_PASSEIOS.RemoveRange(todosPasseios);
+                    await _context.SaveChangesAsync();
                 }
 
                 // 4. Remove os pets (se for Dono) e o perfil (se for Petwalker)
