@@ -433,6 +433,12 @@ namespace ApiTCC.Controllers
                 if (todosPasseios.Any())
                     _context.TB_PASSEIOS.RemoveRange(todosPasseios);
 
+                foreach (var entry in _context.ChangeTracker.Entries<Avaliacao>()
+            .Where(e => e.State == EntityState.Unchanged || e.State == EntityState.Modified))
+                {
+                    entry.State = EntityState.Deleted;
+                }
+
                 // 4. Remove os pets (se for Dono) e o perfil (se for Petwalker)
                 if (usuario.Pets.Any())
                     _context.TB_PETS.RemoveRange(usuario.Pets);
