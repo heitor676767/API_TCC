@@ -294,7 +294,7 @@ namespace ApiTCC.Data
                     .IsRequired();
 
                 entity.Property(e => e.DataPass)
-                    .HasColumnType("date")
+                    .HasColumnType("datetime")
                     .IsRequired();
 
                 entity.Property(e => e.Duracao)

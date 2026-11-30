@@ -210,7 +210,7 @@ namespace ApiTCC.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("DataPass")
-                        .HasColumnType("date");
+                        .HasColumnType("datetime");
 
                     b.Property<int>("Duracao")
                         .HasColumnType("int");
