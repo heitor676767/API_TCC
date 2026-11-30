@@ -116,10 +116,17 @@ namespace API_TCC.Controllers
                     .ToList();
 
                 if (todasAvaliacoes.Any())
+                {
                     _context.TB_AVALIACOES.RemoveRange(todasAvaliacoes);
+                    await _context.SaveChangesAsync();
+                }
 
                 if (pet.Passeios.Any())
+                {
                     _context.TB_PASSEIOS.RemoveRange(pet.Passeios);
+                    await _context.SaveChangesAsync();
+                }
+
 
                 _context.TB_PETS.Remove(pet);
                 await _context.SaveChangesAsync();
