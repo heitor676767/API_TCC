@@ -382,54 +382,30 @@ namespace ApiTCC.Controllers
                 if (usuario == null)
                     return NotFound("Usuário não encontrado.");
 
-                // 1. Reúne todos os IDs de passeios e avaliações ligados ao Dono (via Pets) ou ao Petwalker
-                var idsPasseiosPets = await _context.TB_USUARIOS
-                    .Where(u => u.Cpf.Trim() == cpfLimpo)
-                    .SelectMany(u => u.Pets)
-                    .SelectMany(p => p.Passeios)
+                var rgasPets = await _context.TB_PETS
+                    .Where(p => p.CpfDono.Trim() == cpfLimpo)
+                    .Select(p => p.Rga)
+                    .ToListAsync();
+
+                var idsPasseios = await _context.TB_PASSEIOS
+                    .Where(pa => rgasPets.Contains(pa.Rga) || pa.CpfPetwalker.Trim() == cpfLimpo)
                     .Select(pa => pa.IdPasseio)
                     .ToListAsync();
 
-                var idsPasseiosWalker = await _context.TB_PETWALKER_PERFIL
-                    .Where(pw => pw.Cpf.Trim() == cpfLimpo)
-                    .SelectMany(pw => pw.Passeios)
-                    .Select(pa => pa.IdPasseio)
-                    .ToListAsync();
+                // 1. Avaliações (dos pets do dono, do petwalker ou dos passeios)
+                await _context.TB_AVALIACOES
+                    .Where(a => rgasPets.Contains(a.Rga)
+                             || a.CpfPetwalker.Trim() == cpfLimpo
+                             || idsPasseios.Contains(a.IdPasseio))
+                    .ExecuteDeleteAsync();
 
-                var idsPasseios = idsPasseiosPets
-                    .Concat(idsPasseiosWalker)
-                    .Distinct()
-                    .ToList();
-
-                var idsAvaliacoesPets = await _context.TB_USUARIOS
-                    .Where(u => u.Cpf.Trim() == cpfLimpo)
-                    .SelectMany(u => u.Pets)
-                    .SelectMany(p => p.Avaliacoes)
-                    .Select(a => a.Id)
-                    .ToListAsync();
-
-                var idsAvaliacoesWalker = await _context.TB_PETWALKER_PERFIL
-                    .Where(pw => pw.Cpf.Trim() == cpfLimpo)
-                    .SelectMany(pw => pw.Avaliacoes)
-                    .Select(a => a.Id)
-                    .ToListAsync();
-
-                var idsAvaliacoes = idsAvaliacoesPets
-                    .Concat(idsAvaliacoesWalker)
-                    .Distinct()
-                    .ToList();
-
-                // 2. Remove avaliações
-                if (idsAvaliacoes.Any() || idsPasseios.Any())
-                {
-                    await _context.TB_AVALIACOES
-                        .Where(a => idsAvaliacoes.Contains(a.Id) || idsPasseios.Contains(a.IdPasseio))
-                        .ExecuteDeleteAsync();
-                }
-
-                // 3. Remove transações e passeios
+                // 2. Localizações, transações e passeios
                 if (idsPasseios.Any())
                 {
+                    await _context.TB_LOCALIZACAO_PASSEIO
+                        .Where(l => idsPasseios.Contains(l.IdPasseio))
+                        .ExecuteDeleteAsync();
+
                     await _context.TB_TRANSACOES
                         .Where(t => idsPasseios.Contains(t.IdPasseio))
                         .ExecuteDeleteAsync();
@@ -439,16 +415,23 @@ namespace ApiTCC.Controllers
                         .ExecuteDeleteAsync();
                 }
 
-                // 4. Remove pets (se Dono) e perfil (se Petwalker)
-                await _context.TB_PETS
-                    .Where(p => p.CpfDono.Trim() == cpfLimpo)
-                    .ExecuteDeleteAsync();
+                // 3. Pets (se Dono) e perfil (se Petwalker)
+                if (rgasPets.Any())
+                {
+                    await _context.TB_PETS
+                        .Where(p => p.CpfDono.Trim() == cpfLimpo)
+                        .ExecuteDeleteAsync();
+                }
 
                 await _context.TB_PETWALKER_PERFIL
                     .Where(pw => pw.Cpf.Trim() == cpfLimpo)
                     .ExecuteDeleteAsync();
 
-                // 5. Remove sessões e códigos de recuperação de senha
+                // 4. Cartões, sessões e códigos de recuperação
+                await _context.TB_CARTOES_USUARIO
+                    .Where(c => c.CpfUsuario.Trim() == cpfLimpo)
+                    .ExecuteDeleteAsync();
+
                 await _context.TB_SESSOES_USUARIO
                     .Where(s => s.CpfUsuario.Trim() == cpfLimpo)
                     .ExecuteDeleteAsync();
@@ -457,7 +440,7 @@ namespace ApiTCC.Controllers
                     .Where(c => c.Email.ToLower() == usuario.Email.ToLower())
                     .ExecuteDeleteAsync();
 
-                // 6. Remove o usuário
+                // 5. O próprio usuário
                 await _context.TB_USUARIOS
                     .Where(u => u.Cpf.Trim() == cpfLimpo)
                     .ExecuteDeleteAsync();

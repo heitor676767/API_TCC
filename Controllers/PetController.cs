@@ -95,29 +95,23 @@ namespace API_TCC.Controllers
                 if (!petExiste)
                     return NotFound("Pet não encontrado.");
 
-                var idsPasseios = await _context.TB_PETS
-                    .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
-                    .SelectMany(p => p.Passeios)
+                var idsPasseios = await _context.TB_PASSEIOS
+                    .Where(pa => pa.Rga.Trim() == rgaLimpo)
                     .Select(pa => pa.IdPasseio)
                     .ToListAsync();
 
-                var idsAvaliacoesPet = await _context.TB_PETS
-                    .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
-                    .SelectMany(p => p.Avaliacoes)
-                    .Select(a => a.Id)
-                    .ToListAsync();
+                // 1. Avaliações ligadas ao pet ou aos passeios dele
+                await _context.TB_AVALIACOES
+                    .Where(a => a.Rga.Trim() == rgaLimpo || idsPasseios.Contains(a.IdPasseio))
+                    .ExecuteDeleteAsync();
 
-                // 1. Remove avaliações vinculadas ao pet ou aos passeios dele
-                if (idsAvaliacoesPet.Any() || idsPasseios.Any())
-                {
-                    await _context.TB_AVALIACOES
-                        .Where(a => idsAvaliacoesPet.Contains(a.Id) || idsPasseios.Contains(a.IdPasseio))
-                        .ExecuteDeleteAsync();
-                }
-
-                // 2. Remove transações e passeios vinculados ao pet
+                // 2. Localizações, transações e passeios do pet
                 if (idsPasseios.Any())
                 {
+                    await _context.TB_LOCALIZACAO_PASSEIO
+                        .Where(l => idsPasseios.Contains(l.IdPasseio))
+                        .ExecuteDeleteAsync();
+
                     await _context.TB_TRANSACOES
                         .Where(t => idsPasseios.Contains(t.IdPasseio))
                         .ExecuteDeleteAsync();
@@ -127,7 +121,7 @@ namespace API_TCC.Controllers
                         .ExecuteDeleteAsync();
                 }
 
-                // 3. Remove o pet
+                // 3. O próprio pet
                 await _context.TB_PETS
                     .Where(p => p.Rga.Trim() == rgaLimpo && p.CpfDono.Trim() == cpfLimpo)
                     .ExecuteDeleteAsync();
