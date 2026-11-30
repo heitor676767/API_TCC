@@ -25,13 +25,13 @@ namespace API_TCC.Controllers
         private string? CpfLogado => User.FindFirstValue("Cpf");
 
         // ---------------------------------------------------------------------------------
-        // Regras de cobrança e expiração, configuráveis sem recompilar
+        // Regras de cobrança, configuráveis sem recompilar
         // (appsettings.json ou "Variáveis de ambiente" do App Service no Azure).
         //
         // Para DEMONSTRAÇÃO / TESTES (passeio curto, dentro de casa), no Azure crie:
         //     Passeio__DistanciaMinimaKm  = 0
         //     Passeio__FracaoTempoMinimo  = 0
-        // Valores padrão (se nada for configurado): 0,5 km, 1/3 do tempo, R$ 0,80/min, 10 min.
+        // Valores padrão (se nada for configurado): 0,5 km, 1/3 do tempo, R$ 0,80/min.
         // ---------------------------------------------------------------------------------
         private sealed record RegrasCobranca(decimal PrecoPorMinuto, double DistanciaMinimaKm, double FracaoTempoMinimo);
 
@@ -39,31 +39,6 @@ namespace API_TCC.Controllers
             _configuration.GetValue("Passeio:PrecoPorMinuto", 0.80m),
             Math.Max(0.0, _configuration.GetValue("Passeio:DistanciaMinimaKm", 0.5)),
             Math.Clamp(_configuration.GetValue("Passeio:FracaoTempoMinimo", 1.0 / 3.0), 0.0, 1.0));
-
-        private int MinutosParaExpirar => _configuration.GetValue("Passeio:MinutosParaExpirarSolicitacao", 10);
-
-        private bool SolicitacaoExpirada(Passeio passeio) =>
-            passeio.StatusPass == StatusPasseio.Solicitado
-            && passeio.DataPass < DateTime.Now.AddMinutes(-MinutosParaExpirar);
-
-        // Solicitações que ninguém aceitou a tempo viram "Cancelado" (status que o app já trata),
-        // assim o dono não fica esperando pra sempre e o petwalker não vê pedidos velhos.
-        private async Task ExpirarSolicitacoesPendentesAsync(IEnumerable<Passeio> passeios)
-        {
-            bool alterou = false;
-
-            foreach (Passeio p in passeios)
-            {
-                if (SolicitacaoExpirada(p))
-                {
-                    p.StatusPass = StatusPasseio.Cancelado;
-                    alterou = true;
-                }
-            }
-
-            if (alterou)
-                await _context.SaveChangesAsync();
-        }
 
         // GET /Passeio/Regras
         // O app lê o preço e os mínimos daqui, assim front e API sempre usam os mesmos valores.
@@ -143,9 +118,7 @@ namespace API_TCC.Controllers
                 {
                     StatusPass = StatusPasseio.Solicitado,
                     CpfDono = CpfLogado,
-                    // Horário do SERVIDOR (e não do celular): se o relógio do aparelho/emulador estiver
-                    // errado, a expiração de solicitações calcularia o tempo de forma incorreta.
-                    DataPass = DateTime.Now,
+                    DataPass = dto.DataPass,
                     Duracao = dto.Duracao,
                     Rga = dto.Rga,
                     CpfPetwalker = dto.CpfPetwalker,
@@ -185,8 +158,6 @@ namespace API_TCC.Controllers
                     .OrderByDescending(p => p.DataPass)
                     .ToListAsync();
 
-                await ExpirarSolicitacoesPendentesAsync(passeios);
-
                 return Ok(passeios.Select(ParaDto));
             }
             catch (System.Exception ex)
@@ -211,8 +182,6 @@ namespace API_TCC.Controllers
                 if (passeio.Pet.CpfDono != CpfLogado && passeio.CpfPetwalker != CpfLogado)
                     return Forbid();
 
-                await ExpirarSolicitacoesPendentesAsync(new[] { passeio });
-
                 return Ok(ParaDto(passeio));
             }
             catch (System.Exception ex)
@@ -229,13 +198,6 @@ namespace API_TCC.Controllers
             Passeio? passeio = await _context.TB_PASSEIOS.FirstOrDefaultAsync(p => p.IdPasseio == id);
             if (passeio == null) return NotFound("Passeio não encontrado.");
             if (passeio.CpfPetwalker != CpfLogado) return Forbid();
-
-            if (SolicitacaoExpirada(passeio))
-            {
-                passeio.StatusPass = StatusPasseio.Cancelado;
-                await _context.SaveChangesAsync();
-                return BadRequest("Essa solicitação expirou porque não foi aceita a tempo.");
-            }
 
             if (passeio.StatusPass != StatusPasseio.Solicitado)
                 return BadRequest($"Não é possível aceitar um passeio no status '{passeio.StatusPass}'.");
